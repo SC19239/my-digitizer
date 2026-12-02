@@ -30,111 +30,270 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 SUPPORTED_IMAGE_TYPES = ["png", "jpg", "jpeg", "gif", "tif", "tiff"]
 MAX_IMAGE_DIM = 2400
 
-# Colorblind-friendly palette (Okabe-Ito + Tol muted/high-contrast extensions)
+# Colorblind-friendly dark-mode series palette
 PALETTE: list[str] = [
-    "#0072B2",  # Blue
-    "#D55E00",  # Vermilion
-    "#009E73",  # Bluish green
-    "#CC79A7",  # Reddish purple
-    "#E69F00",  # Orange
-    "#56B4E9",  # Sky blue
-    "#882255",  # Wine
-    "#44AA99",  # Teal
-    "#F0E442",  # Yellow
-    "#AA4499",  # Purple
+    "#8B5CF6",  # Electric Violet
+    "#38BDF8",  # Sky Cyan
+    "#F59E0B",  # Warm Amber
+    "#34D399",  # Mint Emerald
+    "#FB7185",  # Coral Rose
+    "#A78BFA",  # Soft Lavender
+    "#2DD4BF",  # Teal
+    "#F97316",  # Tangerine
+    "#60A5FA",  # Periwinkle Blue
+    "#E879F9",  # Fuchsia
 ]
 
 APP_CSS = """
 <style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+
+.stApp {
+    background: radial-gradient(ellipse 75% 45% at 50% -10%, rgba(124, 58, 237, 0.22), transparent 65%), #09090F;
+}
+.stApp,
+.stApp p,
+.stApp li,
+.stApp label,
+.stApp input,
+.stApp textarea,
+.stApp select,
+.stApp button,
+.stApp h1,
+.stApp h2,
+.stApp h3,
+.stApp h4,
+.pd-header,
+.pd-sidebar-brand,
+.pd-section-label,
+.pd-stepper,
+.pd-prompt,
+.pd-cal-badges,
+.pd-fit-card,
+.pd-empty-card,
+.pd-footer {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+[data-testid="stIconMaterial"],
+.material-symbols-rounded,
+.material-symbols-outlined {
+    font-family: 'Material Symbols Rounded', 'Material Symbols Outlined', sans-serif !important;
+}
+.stApp code,
+.stApp pre {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.stApp code {
+    background: rgba(139, 92, 246, 0.16);
+    color: #DDD6FE;
+    padding: 0.1rem 0.38rem;
+    border-radius: 6px;
+}
 .block-container {
-    padding-top: 1.25rem;
+    padding-top: 1.75rem;
     padding-bottom: 2.5rem;
+    max-width: 1320px;
+}
+[data-testid="stSidebar"] {
+    background-color: #0D0D16;
+    border-right: 1px solid rgba(255, 255, 255, 0.07);
+}
+[data-testid="stBaseButton-primary"] {
+    border-radius: 10px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: #FFFFFF;
+    border: 1px solid rgba(167, 139, 250, 0.45);
+    background: linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%);
+    box-shadow: 0 4px 20px rgba(124, 58, 237, 0.35);
+    transition: background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+[data-testid="stBaseButton-primary"]:hover:not(:disabled) {
+    background: linear-gradient(135deg, #9333EA 0%, #7C3AED 100%);
+    border-color: #C4B5FD;
+    box-shadow: 0 6px 26px rgba(139, 92, 246, 0.5);
+    color: #FFFFFF;
+}
+[data-testid="stBaseButton-secondary"] {
+    border-radius: 10px;
+    font-weight: 500;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #E2E8F0;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+[data-testid="stBaseButton-secondary"]:hover:not(:disabled) {
+    background: rgba(139, 92, 246, 0.14);
+    border-color: rgba(139, 92, 246, 0.45);
+    color: #FFFFFF;
+}
+[data-testid="stExpander"] {
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: #11111C;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
+}
+[data-testid="stTabs"] [role="tablist"] {
+    gap: 0.4rem;
+}
+.pd-header {
+    margin: 0 0 0.9rem 0;
+}
+.pd-title {
+    margin: 0;
+    font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    color: #FFFFFF;
+}
+.pd-subtitle {
+    margin: 0.3rem 0 0 0;
+    font-size: 0.96rem;
+    color: #94A3B8;
+    font-weight: 400;
+}
+.pd-sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.1rem 0 0.9rem 0;
+    margin-bottom: 0.65rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.pd-brand-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%);
+    box-shadow: 0 4px 14px rgba(124, 58, 237, 0.4);
+    color: #FFFFFF;
+    flex-shrink: 0;
+}
+.pd-sidebar-title {
+    font-size: 1.14rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: #FFFFFF;
+    line-height: 1.2;
+}
+.pd-sidebar-sub {
+    font-size: 0.78rem;
+    color: #8B8DA6;
+    margin-top: 0.14rem;
+}
+.pd-section-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #8B8DA6;
+    margin: 0.4rem 0 0.45rem 0;
 }
 .pd-stepper {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 0.6rem;
-    margin: 0.4rem 0 0.85rem 0;
+    gap: 0.65rem;
+    margin: 0.35rem 0 1rem 0;
 }
 .pd-step {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
-    padding: 0.55rem 0.8rem;
-    border-radius: 10px;
-    border: 1px solid rgba(128, 128, 128, 0.25);
-    background: rgba(128, 128, 128, 0.05);
+    gap: 0.6rem;
+    padding: 0.62rem 0.88rem;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: #11111C;
+    color: #94A3B8;
     font-size: 0.88rem;
+    font-weight: 500;
     line-height: 1.2;
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
 .pd-step.active {
-    border-color: #0072B2;
-    background: rgba(0, 114, 178, 0.10);
+    border-color: rgba(139, 92, 246, 0.55);
+    background: rgba(124, 58, 237, 0.14);
+    color: #FFFFFF;
     font-weight: 600;
+    box-shadow: 0 0 18px rgba(124, 58, 237, 0.18);
 }
 .pd-step.done {
-    border-color: #009E73;
-    background: rgba(0, 158, 115, 0.09);
+    border-color: rgba(52, 211, 153, 0.35);
+    background: rgba(16, 185, 129, 0.10);
+    color: #E2E8F0;
 }
 .pd-step-num {
-    width: 22px;
-    height: 22px;
+    width: 23px;
+    height: 23px;
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.76rem;
+    font-size: 0.75rem;
     font-weight: 700;
     flex-shrink: 0;
-    background: rgba(128, 128, 128, 0.22);
+    background: #1E1E2E;
+    color: #94A3B8;
 }
 .pd-step.active .pd-step-num {
-    background: #0072B2;
-    color: #ffffff;
+    background: #7C3AED;
+    color: #FFFFFF;
 }
 .pd-step.done .pd-step-num {
-    background: #009E73;
-    color: #ffffff;
+    background: #10B981;
+    color: #FFFFFF;
 }
 .pd-prompt {
-    padding: 0.68rem 1rem;
-    border-radius: 10px;
-    border-left: 4px solid #0072B2;
-    background: rgba(0, 114, 178, 0.08);
-    margin-bottom: 0.65rem;
-    font-size: 0.94rem;
+    padding: 0.78rem 1.05rem;
+    border-radius: 12px;
+    border: 1px solid rgba(139, 92, 246, 0.28);
+    border-left: 3.5px solid #8B5CF6;
+    background: #12121F;
+    color: #F1F5F9;
+    margin-bottom: 0.7rem;
+    font-size: 0.93rem;
+    line-height: 1.45;
 }
 .pd-prompt.ready {
-    border-left-color: #009E73;
-    background: rgba(0, 158, 115, 0.09);
+    border-color: rgba(52, 211, 153, 0.28);
+    border-left-color: #34D399;
+    background: rgba(16, 185, 129, 0.09);
 }
 .pd-prompt.warn {
-    border-left-color: #D55E00;
-    background: rgba(213, 94, 0, 0.10);
+    border-color: rgba(245, 158, 11, 0.32);
+    border-left-color: #F59E0B;
+    background: rgba(245, 158, 11, 0.10);
 }
 .pd-cal-badges {
     display: flex;
-    gap: 0.45rem;
+    gap: 0.42rem;
     flex-wrap: wrap;
-    margin: 0.25rem 0 0.5rem 0;
+    margin: 0.3rem 0 0.55rem 0;
 }
 .pd-badge {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.22rem 0.55rem;
+    padding: 0.24rem 0.6rem;
     border-radius: 999px;
-    font-size: 0.78rem;
-    border: 1px solid rgba(128, 128, 128, 0.28);
-    background: rgba(128, 128, 128, 0.07);
+    font-size: 0.77rem;
+    font-weight: 500;
+    color: #94A3B8;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    background: #151524;
 }
 .pd-badge.set {
-    border-color: #009E73;
-    background: rgba(0, 158, 115, 0.12);
+    border-color: rgba(52, 211, 153, 0.45);
+    background: rgba(16, 185, 129, 0.14);
+    color: #6EE7B7;
 }
 .pd-badge.target {
-    border-color: #0072B2;
-    background: rgba(0, 114, 178, 0.14);
+    border-color: rgba(139, 92, 246, 0.55);
+    background: rgba(124, 58, 237, 0.22);
+    color: #C4B5FD;
     font-weight: 600;
 }
 .pd-swatch {
@@ -142,39 +301,94 @@ APP_CSS = """
     width: 11px;
     height: 11px;
     border-radius: 999px;
-    border: 1.5px solid rgba(0, 0, 0, 0.35);
+    border: 1.5px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
     vertical-align: middle;
-    margin-right: 0.35rem;
+    margin-right: 0.38rem;
 }
 .pd-fit-card {
-    padding: 0.65rem 0.9rem;
-    border-radius: 10px;
-    border: 1px solid rgba(128, 128, 128, 0.25);
-    background: rgba(128, 128, 128, 0.05);
-    margin-top: 0.45rem;
-    font-size: 0.88rem;
+    padding: 0.75rem 1rem;
+    border-radius: 12px;
+    border: 1px solid rgba(139, 92, 246, 0.25);
+    background: #11111C;
+    color: #E2E8F0;
+    margin-top: 0.5rem;
+    font-size: 0.87rem;
 }
 .pd-empty-card {
-    padding: 2rem 1.8rem;
-    border-radius: 14px;
-    border: 1.5px dashed rgba(128, 128, 128, 0.38);
-    background: rgba(128, 128, 128, 0.04);
+    padding: 2.5rem 2.1rem 2.1rem 2.1rem;
+    border-radius: 18px;
+    border: 1px solid rgba(139, 92, 246, 0.35);
+    background: radial-gradient(ellipse 70% 55% at 50% -10%, rgba(124, 58, 237, 0.30), transparent 65%), #10101A;
+    box-shadow: 0 12px 42px rgba(124, 58, 237, 0.16);
     text-align: center;
-    margin: 1rem 0;
+    margin: 0.75rem 0 1.2rem 0;
+}
+.pd-empty-eyebrow {
+    display: inline-block;
+    padding: 0.24rem 0.75rem;
+    border-radius: 999px;
+    background: rgba(124, 58, 237, 0.22);
+    border: 1px solid rgba(139, 92, 246, 0.45);
+    color: #DDD6FE;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    margin-bottom: 0.75rem;
+}
+.pd-empty-card h3 {
+    margin: 0;
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: #FFFFFF;
+}
+.pd-empty-sub {
+    color: #94A3B8;
+    max-width: 580px;
+    margin: 0.5rem auto 0 auto;
+    font-size: 0.96rem;
+    line-height: 1.55;
 }
 .pd-empty-steps {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-    gap: 0.75rem;
-    margin-top: 1.25rem;
+    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 0.9rem;
+    margin-top: 1.6rem;
     text-align: left;
 }
 .pd-empty-step {
-    padding: 0.8rem 0.95rem;
-    border-radius: 10px;
-    border: 1px solid rgba(128, 128, 128, 0.22);
-    background: rgba(128, 128, 128, 0.04);
+    padding: 1rem 1.1rem;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: #141422;
     font-size: 0.86rem;
+    line-height: 1.48;
+    color: #94A3B8;
+}
+.pd-empty-step strong {
+    display: block;
+    color: #FFFFFF;
+    font-weight: 600;
+    margin-bottom: 0.24rem;
+}
+.pd-empty-num {
+    display: inline-block;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #8B5CF6;
+    margin-bottom: 0.28rem;
+}
+.pd-footer {
+    margin-top: 3rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    text-align: center;
+    color: #8B8DA6;
+    font-size: 0.84rem;
+    letter-spacing: 0.01em;
 }
 </style>
 """
@@ -187,8 +401,14 @@ CANVAS_HTML = """
 <div class="pd-wrap">
   <div class="pd-toolbar">
     <div class="pd-tool-group">
-      <button type="button" class="pd-btn" data-role="tool-click" title="Click points (Left-drag >5px or Shift+drag also pans)">⊕ Click</button>
-      <button type="button" class="pd-btn" data-role="tool-pan" title="Drag to pan image">✋ Pan</button>
+      <button type="button" class="pd-btn" data-role="tool-click" title="Click points (Left-drag >5px or Shift+drag also pans)">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="5"/><path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3"/></svg>
+        <span>Click</span>
+      </button>
+      <button type="button" class="pd-btn" data-role="tool-pan" title="Drag to pan image">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v12M2 8h12M8 2l-2 2M8 2l2 2M8 14l-2-2M8 14l2-2M2 8l2-2M2 8l2 2M14 8l-2-2M14 8l-2 2"/></svg>
+        <span>Pan</span>
+      </button>
     </div>
     <div class="pd-tool-group">
       <button type="button" class="pd-btn" data-role="zoom-out" title="Zoom out">−</button>
@@ -198,13 +418,16 @@ CANVAS_HTML = """
       <button type="button" class="pd-btn" data-role="zoom-fit" title="Reset view to fit">Fit</button>
     </div>
     <div class="pd-tool-group">
-      <button type="button" class="pd-btn active" data-role="loupe-toggle" title="Toggle 4x precision magnifier">🔍 Loupe</button>
+      <button type="button" class="pd-btn active" data-role="loupe-toggle" title="Toggle 4x precision magnifier">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+        <span>Loupe</span>
+      </button>
     </div>
-    <div class="pd-hud" data-role="hud">Move cursor over plot</div>
+    <div class="pd-hud" data-role="hud">Hover over plot</div>
   </div>
   <div class="pd-stage" data-role="stage">
     <canvas class="pd-canvas" data-role="canvas"></canvas>
-    <div class="pd-hint">Scroll to zoom • Drag or Pan tool to pan • Click to place point</div>
+    <div class="pd-hint">Scroll to zoom · Drag to pan · Click to place</div>
   </div>
 </div>
 """
@@ -212,14 +435,15 @@ CANVAS_HTML = """
 CANVAS_CSS = """
 * {
   box-sizing: border-box;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 .pd-wrap {
   width: 100%;
-  border: 1px solid rgba(128, 128, 128, 0.28);
-  border-radius: 10px;
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  border-radius: 14px;
   overflow: hidden;
-  background: #14171c;
+  background: #0B0B13;
+  box-shadow: 0 8px 34px rgba(124, 58, 237, 0.16);
   user-select: none;
 }
 .pd-toolbar {
@@ -227,63 +451,68 @@ CANVAS_CSS = """
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 7px 10px;
-  background: #1d2129;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
-  color: #e6edf3;
+  padding: 8px 12px;
+  background: #141422;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: #F3F4F6;
   font-size: 12.5px;
 }
 .pd-tool-group {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding-right: 8px;
-  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  gap: 5px;
+  padding-right: 10px;
+  border-right: 1px solid rgba(255, 255, 255, 0.11);
 }
 .pd-tool-group:last-of-type {
   border-right: none;
 }
 .pd-btn {
   appearance: none;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.06);
-  color: #e6edf3;
-  border-radius: 6px;
-  padding: 4px 9px;
+  color: #E5E7EB;
+  border-radius: 8px;
+  padding: 4px 10px;
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 .pd-btn:hover {
   background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
 }
 .pd-btn.active {
-  background: #0072B2;
-  border-color: #38a3e0;
-  color: #ffffff;
+  background: #7C3AED;
+  border-color: #A78BFA;
+  color: #FFFFFF;
+  box-shadow: 0 0 12px rgba(124, 58, 237, 0.45);
 }
 .pd-slider {
   width: 88px;
-  accent-color: #38a3e0;
+  accent-color: #8B5CF6;
   cursor: pointer;
 }
 .pd-zoom-label {
   min-width: 44px;
   text-align: right;
   font-variant-numeric: tabular-nums;
-  color: #b8c2cc;
+  color: #CBD5E1;
   font-size: 12px;
 }
 .pd-hud {
   margin-left: auto;
-  padding: 3px 9px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.35);
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.34);
   border: 1px solid rgba(255, 255, 255, 0.10);
-  color: #dce4ec;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12px;
+  color: #E2E8F0;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -291,7 +520,7 @@ CANVAS_CSS = """
   position: relative;
   width: 100%;
   height: 540px;
-  background: #101317;
+  background: #0B0B13;
   overflow: hidden;
 }
 .pd-canvas {
@@ -302,12 +531,13 @@ CANVAS_CSS = """
 }
 .pd-hint {
   position: absolute;
-  left: 10px;
-  bottom: 8px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: rgba(16, 19, 23, 0.72);
-  color: rgba(230, 237, 243, 0.78);
+  left: 12px;
+  bottom: 10px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(11, 11, 19, 0.80);
+  border: 1px solid rgba(139, 92, 246, 0.22);
+  color: rgba(243, 244, 246, 0.82);
   font-size: 11px;
   pointer-events: none;
 }
@@ -523,7 +753,7 @@ export default function(component) {
   function updateHud(px, py) {
     if (!hud) return;
     if (px === null || py === null || px < 0 || py < 0 || px > data.imageWidth || py > data.imageHeight) {
-      hud.textContent = 'Move cursor over plot';
+      hud.textContent = 'Hover over plot';
       return;
     }
     const mapped = pixelToDataJS(px, py);
@@ -595,13 +825,13 @@ export default function(component) {
       if (p1) {
         const c1 = imageToCss(p1.px, p1.py, t);
         // Subtle extended ray along X basis
-        c.strokeStyle = 'rgba(213, 94, 0, 0.35)';
+        c.strokeStyle = 'rgba(249, 115, 22, 0.38)';
         c.beginPath();
         c.moveTo(c0.x - (c1.x - c0.x) * 0.2, c0.y - (c1.y - c0.y) * 0.2);
         c.lineTo(c0.x + (c1.x - c0.x) * 1.4, c0.y + (c1.y - c0.y) * 1.4);
         c.stroke();
 
-        c.strokeStyle = '#D55E00';
+        c.strokeStyle = '#F97316';
         c.beginPath();
         c.moveTo(c0.x, c0.y);
         c.lineTo(c1.x, c1.y);
@@ -609,13 +839,13 @@ export default function(component) {
       }
       if (p2) {
         const c2 = imageToCss(p2.px, p2.py, t);
-        c.strokeStyle = 'rgba(0, 158, 115, 0.35)';
+        c.strokeStyle = 'rgba(56, 189, 248, 0.38)';
         c.beginPath();
         c.moveTo(c0.x - (c2.x - c0.x) * 0.2, c0.y - (c2.y - c0.y) * 0.2);
         c.lineTo(c0.x + (c2.x - c0.x) * 1.4, c0.y + (c2.y - c0.y) * 1.4);
         c.stroke();
 
-        c.strokeStyle = '#009E73';
+        c.strokeStyle = '#38BDF8';
         c.beginPath();
         c.moveTo(c0.x, c0.y);
         c.lineTo(c2.x, c2.y);
@@ -682,15 +912,15 @@ export default function(component) {
     // Calibration markers on top
     if (p0) {
       const c0 = imageToCss(p0.px, p0.py, t);
-      drawCrossMarker(c, c0.x, c0.y, '#0072B2', 'P0 (Origin)', data.activeCalTarget === 'p0');
+      drawCrossMarker(c, c0.x, c0.y, '#8B5CF6', 'P0 (Origin)', data.activeCalTarget === 'p0');
     }
     if (p1) {
       const c1 = imageToCss(p1.px, p1.py, t);
-      drawCrossMarker(c, c1.x, c1.y, '#D55E00', 'P1 (X)', data.activeCalTarget === 'p1');
+      drawCrossMarker(c, c1.x, c1.y, '#F97316', 'P1 (X)', data.activeCalTarget === 'p1');
     }
     if (p2) {
       const c2 = imageToCss(p2.px, p2.py, t);
-      drawCrossMarker(c, c2.x, c2.y, '#009E73', 'P2 (Y)', data.activeCalTarget === 'p2');
+      drawCrossMarker(c, c2.x, c2.y, '#38BDF8', 'P2 (Y)', data.activeCalTarget === 'p2');
     }
   }
 
@@ -783,8 +1013,8 @@ export default function(component) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    // Subtle checkerboard/slate background
-    ctx.fillStyle = '#12161c';
+    // Deep obsidian studio stage background
+    ctx.fillStyle = '#0B0B13';
     ctx.fillRect(0, 0, w, h);
 
     const t = effectiveTransform();
@@ -1700,9 +1930,9 @@ def render_stepper(
         current = 4
 
     steps = [
-        (1, "Upload Plot", has_image),
-        (2, "Calibrate Axes", cal_valid and mode == "digitize"),
-        (3, "Digitize Data", cal_valid and mode == "digitize" and total_points > 0),
+        (1, "Upload", has_image),
+        (2, "Calibrate", cal_valid and mode == "digitize"),
+        (3, "Digitize", cal_valid and mode == "digitize" and total_points > 0),
         (4, "Verify & Export", False),
     ]
 
@@ -1729,24 +1959,24 @@ def render_action_banner(cal_valid: bool, cal_error: str | None, cal_meta: dict[
     if mode == "calibrate":
         target = st.session_state.active_cal_target
         if target == "p0":
-            msg = "<b>Step 2a — Click Origin (P0)</b> on the plot where your reference values <code>(x₀, y₀)</code> intersect."
+            msg = "<b>Place Origin (P0)</b> — Click where your reference values <code>(x₀, y₀)</code> meet on the chart."
             css_cls = "pd-prompt"
         elif target == "p1":
-            msg = "<b>Step 2b — Click an X-axis reference point (P1)</b> along the horizontal axis (or parallel to it) at known value <code>x₁</code>."
+            msg = "<b>Set X Reference (P1)</b> — Click a known tick along the horizontal axis (or parallel to it) at <code>x₁</code>."
             css_cls = "pd-prompt"
         elif target == "p2":
-            msg = "<b>Step 2c — Click a Y-axis reference point (P2)</b> along the vertical axis (or parallel to it) at known value <code>y₁</code>."
+            msg = "<b>Set Y Reference (P2)</b> — Click a known tick along the vertical axis (or parallel to it) at <code>y₁</code>."
             css_cls = "pd-prompt"
         elif cal_valid:
             angle = cal_meta.get("angle_deg", 0.0)
             msg = (
-                f"<b>Calibration ready!</b> Detected scan tilt: <code>{angle:+.2f}°</code> "
-                "(automatically corrected). Review your axis values in the sidebar or click "
-                "<b>Start Digitizing →</b>."
+                f"<b>Axes calibrated.</b> Detected scan tilt of <code>{angle:+.2f}°</code> "
+                "will be corrected automatically. Double-check your values in the sidebar or select "
+                "<b>Start Digitizing</b>."
             )
             css_cls = "pd-prompt ready"
         else:
-            msg = f"<b>Calibration incomplete:</b> {cal_error}"
+            msg = f"<b>Calibration needs attention:</b> {cal_error}"
             css_cls = "pd-prompt warn"
 
         col_msg, col_cta = st.columns([4.2, 1.3], vertical_alignment="center")
@@ -1754,7 +1984,7 @@ def render_action_banner(cal_valid: bool, cal_error: str | None, cal_meta: dict[
             st.markdown(f'<div class="{css_cls}">{msg}</div>', unsafe_allow_html=True)
         with col_cta:
             if st.button(
-                "Start Digitizing →",
+                "Start Digitizing",
                 type="primary",
                 disabled=not cal_valid,
                 width="stretch",
@@ -1766,8 +1996,8 @@ def render_action_banner(cal_valid: bool, cal_error: str | None, cal_meta: dict[
         n_pts = len(ds["points"])
         swatch = f'<span class="pd-swatch" style="background:{ds["color"]};"></span>'
         msg = (
-            f'<b>Digitizing {swatch}{ds["name"]}</b> ({n_pts} point{"s" if n_pts != 1 else ""}) — '
-            f"Click data points on the plot. Use the scroll wheel or slider to zoom, and the 4× loupe for exact alignment."
+            f'<b>Capturing {swatch}{ds["name"]}</b> ({n_pts} point{"s" if n_pts != 1 else ""}) — '
+            "Click points directly on the curve. Scroll to zoom in and use the 4× loupe for sub-pixel accuracy."
         )
         st.markdown(f'<div class="pd-prompt ready">{msg}</div>', unsafe_allow_html=True)
 
@@ -1775,49 +2005,65 @@ def render_action_banner(cal_valid: bool, cal_error: str | None, cal_meta: dict[
 def render_calibration_guide(cal_valid: bool) -> None:
     """Explain what axis calibration does and how to set P0, P1, and P2."""
     with st.expander(
-        "ℹ️ How to calibrate the axes — and what it does",
+        "How axis calibration works",
         expanded=(st.session_state.mode == "calibrate" and not cal_valid),
     ):
         gcol1, gcol2 = st.columns([1.05, 1.25], gap="large")
         with gcol1:
             st.markdown(
                 """
-                **What calibration does**
+                **Why calibrate?**
 
-                An uploaded chart is just pixels — it has no built-in knowledge of your
-                axis units, scale, or scan angle. Placing **3 reference points (`P0`, `P1`, `P2`)**
-                and entering their real numbers builds a **2D coordinate frame** that maps every
-                pixel you click to accurate `(x, y)` data values:
-                - **Fixes tilted or skewed scans** automatically using a 2D vector basis.
-                - **Supports Linear, Semi-Log, and Log-Log plots** independently on X and Y.
-                - **Live-updates all points** if you refine a calibration point or axis value later.
+                An image only has pixel coordinates — it doesn't know your chart's units,
+                scale, or scan angle. Marking **three reference points (`P0`, `P1`, `P2`)**
+                creates a **2D coordinate frame** that maps every click to real `(x, y)` values:
+                - **Corrects tilted or skewed scans** automatically with a 2D affine transform.
+                - **Supports Linear and Log scales** independently on X and Y.
+                - **Updates points live** whenever you adjust a reference point or axis value.
                 """
             )
         with gcol2:
             st.markdown(
                 """
-                **How to calibrate in 3 clicks**
+                **Three quick clicks**
 
-                1. **Click `P0` (Origin):** Click where your X and Y axes meet (or any known
-                   bottom-left grid intersection) and enter its values as **Origin X (`x₀`)**
-                   and **Origin Y (`y₀`)** in the sidebar.
-                2. **Click `P1` (X-axis reference):** Click a labeled tick mark further right
-                   along the X-axis (at `y₀`) and enter its value in **X-Ref Value (`x₁`)**.
-                3. **Click `P2` (Y-axis reference):** Click a labeled tick mark higher up
-                   along the Y-axis (at `x₀`) and enter its value in **Y-Ref Value (`y₁`)**.
+                1. **Mark `P0` (Origin):** Click where your axes meet (or any known grid intersection)
+                   and enter **Origin X (`x₀`)** and **Origin Y (`y₀`)** in the sidebar.
+                2. **Mark `P1` (X reference):** Click a labeled tick further right along X (at `y₀`)
+                   and enter its value in **X-Ref Value (`x₁`)**.
+                3. **Mark `P2` (Y reference):** Click a labeled tick higher up along Y (at `x₀`)
+                   and enter its value in **Y-Ref Value (`y₁`)**.
 
-                *Tip: Pick ticks as far apart as possible using scroll-wheel zoom and the 4× loupe.
-                For Log axes, all reference values (`x₀, x₁` or `y₀, y₁`) must be positive (`> 0`).*
+                *Tip: Pick ticks as far apart as possible using zoom and the 4× loupe.
+                Log axes require all reference values (`x₀, x₁` or `y₀, y₁`) to be positive (`> 0`).*
                 """
             )
 
 
 def render_sidebar() -> None:
     with st.sidebar:
-        st.markdown("## 📐 Plot Digitizer")
+        st.markdown(
+            """
+            <div class="pd-sidebar-brand">
+                <div class="pd-brand-badge">
+                    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 14.5L7.5 9.5L11.5 12.5L17 5.5"/>
+                        <circle cx="7.5" cy="9.5" r="1.5" fill="currentColor" stroke="none"/>
+                        <circle cx="11.5" cy="12.5" r="1.5" fill="currentColor" stroke="none"/>
+                        <circle cx="17" cy="5.5" r="1.5" fill="currentColor" stroke="none"/>
+                    </svg>
+                </div>
+                <div>
+                    <div class="pd-sidebar-title">Plot Digitizer</div>
+                    <div class="pd-sidebar-sub">Chart-to-data workspace</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
         # 1. Image Upload
-        st.markdown("### 1. Image Upload")
+        st.markdown('<div class="pd-section-label">Chart Image</div>', unsafe_allow_html=True)
         uploaded = st.file_uploader(
             "Upload plot image",
             type=SUPPORTED_IMAGE_TYPES,
@@ -1840,7 +2086,7 @@ def render_sidebar() -> None:
             st.error(st.session_state.upload_error)
 
         if st.button(
-            "Load Sample Tilted Plot",
+            "Try a sample plot",
             width="stretch",
             help="Load a built-in rotated plot to try the workflow immediately",
         ):
@@ -1852,15 +2098,15 @@ def render_sidebar() -> None:
         if has_image:
             w, h = st.session_state.image_size
             st.caption(
-                f"Loaded: **{st.session_state.image_name}** • {w}×{h} px "
+                f"Loaded: **{st.session_state.image_name}** · {w}×{h} px "
                 f"(source `{st.session_state.image_mode_info}` → RGB)"
             )
-            if st.button("Remove Graph", width="stretch", help="Clear current graph and return to the start screen"):
+            if st.button("Clear image", width="stretch", help="Clear current graph and return to the start screen"):
                 clear_image_state(reset_uploader=True)
                 st.rerun()
 
         if not has_image:
-            st.info("Upload a chart image above or load the sample plot to begin.")
+            st.info("Upload a chart above or open the sample plot to get started.")
             return
 
         if not st.session_state.is_likely_graph and not st.session_state.graph_override:
@@ -1873,14 +2119,14 @@ def render_sidebar() -> None:
         st.divider()
 
         # 2. Axis Calibration
-        st.markdown("### 2. Axis Calibration")
-        st.caption("Click P0 (origin), P1 (along X), and P2 (along Y) to map pixels to data values and correct scan tilt.")
-        mode_labels = ["Calibrate Axes", "Digitize Points"]
+        st.markdown('<div class="pd-section-label">Axis Calibration</div>', unsafe_allow_html=True)
+        st.caption("Mark P0 (origin), P1 (along X), and P2 (along Y) to map pixels and correct tilt.")
+        mode_labels = ["Calibrate", "Digitize"]
         current_idx = 0 if st.session_state.mode == "calibrate" else 1
 
         def _on_mode_change() -> None:
             chosen = st.session_state["sidebar_mode_radio"]
-            if chosen == "Digitize Points":
+            if chosen == "Digitize":
                 ok, _, _ = validate_calibration(st.session_state.cal)
                 if ok:
                     st.session_state.mode = "digitize"
@@ -1989,12 +2235,12 @@ def render_sidebar() -> None:
         st.divider()
 
         # 3. Datasets Management
-        st.markdown("### 3. Datasets")
+        st.markdown('<div class="pd-section-label">Datasets</div>', unsafe_allow_html=True)
         datasets = st.session_state.datasets
         active_ds = get_active_dataset()
 
         dcol_add, _ = st.columns([1.4, 1.0])
-        if dcol_add.button("＋ New Dataset", width="stretch"):
+        if dcol_add.button("New Dataset", width="stretch"):
             num = st.session_state.next_dataset_num
             st.session_state.next_dataset_num += 1
             new_ds = make_dataset(num, f"Dataset {num}", next_available_color(datasets))
@@ -2022,7 +2268,7 @@ def render_sidebar() -> None:
         st.markdown(
             f'<div style="font-size:0.83rem;margin:-0.25rem 0 0.4rem 0;">'
             f'<span class="pd-swatch" style="background:{active_ds["color"]};"></span>'
-            f'<b>{len(active_ds["points"])}</b> point{"s" if len(active_ds["points"]) != 1 else ""} &nbsp;•&nbsp; '
+            f'<b>{len(active_ds["points"])}</b> point{"s" if len(active_ds["points"]) != 1 else ""} &nbsp;·&nbsp; '
             f'<code>{active_ds["color"]}</code></div>',
             unsafe_allow_html=True,
         )
@@ -2038,7 +2284,7 @@ def render_sidebar() -> None:
             active_ds["name"] = cleaned_name
 
         b1, b2, b3 = st.columns(3)
-        if b1.button("Undo Pt", disabled=len(active_ds["points"]) == 0, width="stretch", help="Remove last clicked point"):
+        if b1.button("Undo last", disabled=len(active_ds["points"]) == 0, width="stretch", help="Remove last clicked point"):
             active_ds["points"].pop()
             st.session_state.editor_version += 1
             st.rerun()
@@ -2069,11 +2315,11 @@ def render_sidebar() -> None:
         st.divider()
 
         # 4. Quick Export
-        st.markdown("### 4. Export CSV")
+        st.markdown('<div class="pd-section-label">Export</div>', unsafe_allow_html=True)
         csv_text = build_export_csv(datasets, cal) if cal_valid else ""
         total_pts = sum(len(d["points"]) for d in datasets)
         st.download_button(
-            "⬇ Download CSV",
+            "Download CSV",
             data=csv_text,
             file_name="digitized_plot_data.csv",
             mime="text/csv",
@@ -2082,9 +2328,9 @@ def render_sidebar() -> None:
             width="stretch",
         )
         if not cal_valid:
-            st.caption("Complete calibration to enable CSV export.")
+            st.caption("Finish calibration to enable CSV export.")
         elif total_pts == 0:
-            st.caption("Digitize at least one point to export.")
+            st.caption("Place at least one point to export.")
 
 
 def render_data_and_preview_panels(cal: dict[str, Any]) -> None:
@@ -2106,8 +2352,8 @@ def render_data_and_preview_panels(cal: dict[str, Any]) -> None:
 
     # ---------------- Left Column: Editable Table & CSV ----------------
     with col_data:
-        st.subheader("Extracted Data")
-        tab_edit, tab_csv = st.tabs(["Edit Points", "CSV Preview & Export"])
+        st.subheader("Captured Points")
+        tab_edit, tab_csv = st.tabs(["Edit Table", "CSV Preview"])
 
         with tab_edit:
             ds_ids = [d["id"] for d in datasets]
@@ -2132,7 +2378,7 @@ def render_data_and_preview_panels(cal: dict[str, Any]) -> None:
             editor_key = f"editor_{edit_ds_id}_{st.session_state.editor_version}"
 
             st.caption(
-                "Edit any X/Y cell, delete rows, or add rows below — markers on the plot update in real time."
+                "Edit any coordinate, remove rows, or add new ones below — markers update on the plot immediately."
             )
             st.data_editor(
                 df,
@@ -2154,7 +2400,7 @@ def render_data_and_preview_panels(cal: dict[str, Any]) -> None:
         with tab_csv:
             csv_text = build_export_csv(datasets, cal)
             if not csv_text:
-                st.info("No digitized points yet. Click points on the plot to populate the CSV.")
+                st.info("No points captured yet. Click along the curve above to start building your dataset.")
             else:
                 non_empty = [d for d in datasets if d["points"]]
                 series_xy = [get_dataset_xy(d, cal) for d in non_empty]
@@ -2181,7 +2427,7 @@ def render_data_and_preview_panels(cal: dict[str, Any]) -> None:
                     st.code(csv_text, language="csv")
 
                 st.download_button(
-                    "⬇ Download Formatted CSV",
+                    "Download CSV",
                     data=csv_text,
                     file_name="digitized_plot_data.csv",
                     mime="text/csv",
@@ -2192,7 +2438,7 @@ def render_data_and_preview_panels(cal: dict[str, Any]) -> None:
 
     # ---------------- Right Column: Live Verification Plot & Curve Fit ----------------
     with col_chart:
-        st.subheader("Digitized Preview & Curve Fit")
+        st.subheader("Live Preview & Fit")
         non_empty = [d for d in datasets if d["points"]]
 
         c_ctrl1, c_ctrl2 = st.columns([1.1, 1.2])
@@ -2202,7 +2448,7 @@ def render_data_and_preview_panels(cal: dict[str, Any]) -> None:
             horizontal=True,
             label_visibility="collapsed",
         )
-        enable_fit = c_ctrl2.toggle("Enable Quick Curve Fit", value=False)
+        enable_fit = c_ctrl2.toggle("Fit a trendline", value=False)
 
         fig = go.Figure()
         mode_str = "lines+markers" if plot_style == "Markers + Lines" else "markers"
@@ -2217,8 +2463,8 @@ def render_data_and_preview_panels(cal: dict[str, Any]) -> None:
                     y=ys_vals,
                     mode=mode_str,
                     name=ds["name"],
-                    marker={"color": ds["color"], "size": 8, "line": {"color": "#ffffff", "width": 1}},
-                    line={"color": ds["color"], "width": 2},
+                    marker={"color": ds["color"], "size": 8, "line": {"color": "#09090F", "width": 1.2}},
+                    line={"color": ds["color"], "width": 2.2},
                 )
             )
 
@@ -2266,18 +2512,36 @@ def render_data_and_preview_panels(cal: dict[str, Any]) -> None:
         fig.update_layout(
             height=410,
             margin={"l": 16, "r": 16, "t": 20, "b": 16},
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="#11111C",
+            font={"family": "Plus Jakarta Sans, -apple-system, sans-serif", "color": "#E2E8F0", "size": 12},
             xaxis_title=x_label,
             yaxis_title=y_label,
             xaxis_type="log" if cal["x_scale"] == "Log" else "linear",
             yaxis_type="log" if cal["y_scale"] == "Log" else "linear",
             legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0},
             hovermode="closest",
+            hoverlabel={"bgcolor": "#1E1B4B", "bordercolor": "#8B5CF6", "font_color": "#F8FAFC"},
         )
-        fig.update_xaxes(showgrid=True, zeroline=True)
-        fig.update_yaxes(showgrid=True, zeroline=True)
+        fig.update_xaxes(
+            showgrid=True,
+            gridcolor="rgba(255, 255, 255, 0.07)",
+            zeroline=True,
+            zerolinecolor="rgba(139, 92, 246, 0.25)",
+            showline=True,
+            linecolor="rgba(255, 255, 255, 0.12)",
+        )
+        fig.update_yaxes(
+            showgrid=True,
+            gridcolor="rgba(255, 255, 255, 0.07)",
+            zeroline=True,
+            zerolinecolor="rgba(139, 92, 246, 0.25)",
+            showline=True,
+            linecolor="rgba(255, 255, 255, 0.12)",
+        )
 
         if not non_empty:
-            st.info("Digitize points on the image above to see a live verification plot.")
+            st.info("Click points on the image above to see your data plotted live.")
         else:
             st.plotly_chart(fig, width="stretch")
 
@@ -2300,10 +2564,17 @@ def render_data_and_preview_panels(cal: dict[str, Any]) -> None:
 # ---------------------------------------------------------------------------
 
 
+def render_footer() -> None:
+    st.markdown(
+        '<footer class="pd-footer">NE111 project, Sarah Chodha, Dec 4th, 2026</footer>',
+        unsafe_allow_html=True,
+    )
+
+
 def main() -> None:
     st.set_page_config(
         page_title="Plot Digitizer",
-        page_icon="📐",
+        page_icon=":material/insights:",
         layout="wide",
         initial_sidebar_state="expanded",
     )
@@ -2318,37 +2589,60 @@ def main() -> None:
     cal_valid, cal_error, cal_meta = validate_calibration(cal)
     total_points = sum(len(d["points"]) for d in st.session_state.datasets)
 
-    st.title("📐 Plot Digitizer")
+    st.markdown(
+        """
+        <div class="pd-header">
+            <h1 class="pd-title">Plot Digitizer</h1>
+            <p class="pd-subtitle">Turn chart images into clean, calibrated data in minutes.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     render_stepper(has_image, cal_valid, st.session_state.mode, total_points)
 
     if not has_image:
         st.markdown(
             """
             <div class="pd-empty-card">
-                <h3 style="margin-top:0;">Extract accurate x–y data from any chart image</h3>
-                <p style="opacity:0.82;max-width:640px;margin:0.4rem auto 0 auto;">
-                    Upload a PNG, JPG, GIF, or TIFF plot using the sidebar on the left,
-                    or load the sample tilted graph to try out the digitizer right away.
+                <div class="pd-empty-eyebrow">Chart-to-Data Studio</div>
+                <h3>Pull clean data from any chart image</h3>
+                <p class="pd-empty-sub">
+                    Drop a chart image into the sidebar (PNG, JPG, GIF, or TIFF),
+                    or explore the workflow right away with our built-in tilted sample plot.
                 </p>
                 <div class="pd-empty-steps">
-                    <div class="pd-empty-step"><b>1. Upload</b><br/>Supports color &amp; greyscale scans (PNG, JPG, GIF, TIFF).</div>
-                    <div class="pd-empty-step"><b>2. Calibrate</b><br/>Click 3 points (P0, P1, P2) to calibrate Linear, Semi-Log, or Log-Log axes — even on rotated scans.</div>
-                    <div class="pd-empty-step"><b>3. Digitize</b><br/>Zoom up to 10× with a 4× loupe to capture multiple color-coded datasets.</div>
-                    <div class="pd-empty-step"><b>4. Verify &amp; Export</b><br/>Edit coordinates live, inspect the verification chart &amp; curve fit, and download CSV.</div>
+                    <div class="pd-empty-step">
+                        <span class="pd-empty-num">01</span>
+                        <strong>Upload your chart</strong>
+                        Supports color &amp; greyscale scans in PNG, JPG, GIF, or TIFF.
+                    </div>
+                    <div class="pd-empty-step">
+                        <span class="pd-empty-num">02</span>
+                        <strong>Calibrate axes</strong>
+                        Click 3 reference points (P0, P1, P2) for Linear or Log scales — tilt is corrected automatically.
+                    </div>
+                    <div class="pd-empty-step">
+                        <span class="pd-empty-num">03</span>
+                        <strong>Capture points</strong>
+                        Zoom up to 10× with a 4× loupe to digitize multiple color-coded series.
+                    </div>
+                    <div class="pd-empty-step">
+                        <span class="pd-empty-num">04</span>
+                        <strong>Verify &amp; export</strong>
+                        Fine-tune values in the live table, check a trendline fit, and download CSV.
+                    </div>
                 </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
         _, c_mid, _ = st.columns([1.2, 1.0, 1.2])
-        if c_mid.button("Try Sample Tilted Plot →", type="primary", width="stretch"):
+        if c_mid.button("Explore with a sample plot", type="primary", width="stretch"):
             load_image_into_state(generate_sample_plot_bytes(), "sample_tilted_plot.png", "sample")
             st.rerun()
-        return
-
-    if not st.session_state.is_likely_graph and not st.session_state.graph_override:
+    elif not st.session_state.is_likely_graph and not st.session_state.graph_override:
         st.warning(
-            "**This image doesn't appear to be a graph.** Please upload an image of a graph "
+            "**This image doesn't look like a chart.** Please upload a plot or graph image "
             "(PNG, JPG, GIF, or TIFF)."
         )
         if st.session_state.graph_check_reason:
@@ -2364,61 +2658,61 @@ def main() -> None:
         with col_actions:
             st.markdown(
                 """
-                For best results, upload a chart or plot image with visible **X and Y axes**
-                and data curves or markers.
+                For best results, upload a chart or plot image with clear **X and Y axes**
+                and visible curves or data markers.
                 """
             )
-            if st.button("Upload a Different Image", type="primary", width="stretch"):
+            if st.button("Choose another image", type="primary", width="stretch"):
                 clear_image_state(reset_uploader=True)
                 st.rerun()
-            if st.button("This is a graph — continue anyway", width="stretch"):
+            if st.button("Continue anyway", width="stretch"):
                 st.session_state.graph_override = True
                 st.rerun()
-        return
+    else:
+        render_action_banner(cal_valid, cal_error, cal_meta)
+        render_calibration_guide(cal_valid)
 
-    render_action_banner(cal_valid, cal_error, cal_meta)
-    render_calibration_guide(cal_valid)
+        image_size = st.session_state.get("image_size")
+        if image_size and len(image_size) == 2:
+            w, h = image_size
+            payload = {
+                "imageId": st.session_state.image_hash,
+                "imageB64": st.session_state.image_b64,
+                "imageWidth": w,
+                "imageHeight": h,
+                "mode": st.session_state.mode,
+                "activeCalTarget": st.session_state.active_cal_target,
+                "activeDatasetId": st.session_state.active_dataset_id,
+                "showPointNumbers": st.session_state.show_point_numbers,
+                "connectPoints": st.session_state.connect_canvas_points,
+                "cal": {
+                    "p0": cal["p0"],
+                    "p1": cal["p1"],
+                    "p2": cal["p2"],
+                    "x0": float(cal["x0"]),
+                    "y0": float(cal["y0"]),
+                    "x1": float(cal["x1"]),
+                    "y1": float(cal["y1"]),
+                    "xScale": cal["x_scale"],
+                    "yScale": cal["y_scale"],
+                    "isValid": cal_valid,
+                },
+                "datasets": st.session_state.datasets,
+            }
 
-    image_size = st.session_state.get("image_size")
-    if not image_size or len(image_size) != 2:
-        return
-    w, h = image_size
-    payload = {
-        "imageId": st.session_state.image_hash,
-        "imageB64": st.session_state.image_b64,
-        "imageWidth": w,
-        "imageHeight": h,
-        "mode": st.session_state.mode,
-        "activeCalTarget": st.session_state.active_cal_target,
-        "activeDatasetId": st.session_state.active_dataset_id,
-        "showPointNumbers": st.session_state.show_point_numbers,
-        "connectPoints": st.session_state.connect_canvas_points,
-        "cal": {
-            "p0": cal["p0"],
-            "p1": cal["p1"],
-            "p2": cal["p2"],
-            "x0": float(cal["x0"]),
-            "y0": float(cal["y0"]),
-            "x1": float(cal["x1"]),
-            "y1": float(cal["y1"]),
-            "xScale": cal["x_scale"],
-            "yScale": cal["y_scale"],
-            "isValid": cal_valid,
-        },
-        "datasets": st.session_state.datasets,
-    }
+            PLOT_CANVAS_COMPONENT(
+                key="digitizer_canvas",
+                data=payload,
+                on_click_change=handle_canvas_click,
+                width="stretch",
+                height=600,
+            )
 
-    PLOT_CANVAS_COMPONENT(
-        key="digitizer_canvas",
-        data=payload,
-        on_click_change=handle_canvas_click,
-        width="stretch",
-        height=600,
-    )
+            if cal_valid:
+                st.divider()
+                render_data_and_preview_panels(cal)
 
-    if cal_valid:
-        st.divider()
-        render_data_and_preview_panels(cal)
+    render_footer()
 
 
 if __name__ == "__main__":
