@@ -338,18 +338,22 @@ APP_CSS = """
     margin-bottom: 0.75rem;
 }
 .pd-empty-card h3 {
-    margin: 0;
+    margin: 0 !important;
+    padding: 0 !important;
     font-size: 1.6rem;
     font-weight: 700;
     letter-spacing: -0.025em;
     color: #FFFFFF;
+    text-align: center;
 }
-.pd-empty-sub {
+.pd-empty-card .pd-empty-sub {
     color: #94A3B8;
-    max-width: 580px;
-    margin: 0.5rem auto 0 auto;
+    max-width: 600px;
+    margin: 0.65rem auto 0 auto !important;
     font-size: 0.96rem;
     line-height: 1.55;
+    text-align: center;
+    text-wrap: balance;
 }
 .pd-empty-steps {
     display: grid;
@@ -2606,10 +2610,10 @@ def main() -> None:
             <div class="pd-empty-card">
                 <div class="pd-empty-eyebrow">Chart-to-Data Studio</div>
                 <h3>Pull clean data from any chart image</h3>
-                <p class="pd-empty-sub">
+                <div class="pd-empty-sub">
                     Drop a chart image into the sidebar (PNG, JPG, GIF, or TIFF),
                     or explore the workflow right away with our built-in tilted sample plot.
-                </p>
+                </div>
                 <div class="pd-empty-steps">
                     <div class="pd-empty-step">
                         <span class="pd-empty-num">01</span>
