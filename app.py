@@ -15,6 +15,8 @@ import csv
 import hashlib
 import io
 import math
+import re
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -27,7 +29,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 # Constants & Styling
 # ---------------------------------------------------------------------------
 
-SUPPORTED_IMAGE_TYPES = ["png", "jpg", "jpeg", "gif", "tif", "tiff"]
+SUPPORTED_IMAGE_TYPES = ["png", "jpg", "jpeg", "gif", "tif", "tiff", "bmp", "webp"]
 MAX_IMAGE_DIM = 2400
 
 # Colorblind-friendly dark-mode series palette
@@ -431,7 +433,7 @@ CANVAS_HTML = """
   </div>
   <div class="pd-stage" data-role="stage">
     <canvas class="pd-canvas" data-role="canvas"></canvas>
-    <div class="pd-hint">Scroll to zoom · Drag to pan · Click to place</div>
+    <div class="pd-hint">Scroll to zoom · Drag to pan · Click to place · Right-click point to delete</div>
   </div>
 </div>
 """
@@ -1081,11 +1083,43 @@ export default function(component) {
       if (px >= 0 && py >= 0 && px <= t.iw && py <= t.ih) {
         view.clickSeq += 1;
         setTriggerValue('click', {
+          action: 'add',
+          imageId: data.imageId,
           px: Number(px.toFixed(3)),
           py: Number(py.toFixed(3)),
           seq: view.clickSeq,
         });
       }
+    }
+  };
+
+  const onContextMenu = (e) => {
+    if (data.mode !== 'digitize' || !imgEntry.loaded) return;
+    const datasets = data.datasets || [];
+    const activeDs = datasets.find((d) => d.id === data.activeDatasetId);
+    if (!activeDs || !activeDs.points || !activeDs.points.length) return;
+
+    const { x, y } = getCssCoords(e);
+    const t = effectiveTransform();
+    let bestIdx = -1;
+    let bestDist = 14.0;
+    activeDs.points.forEach((pt, idx) => {
+      const pos = imageToCss(pt.px, pt.py, t);
+      const dist = Math.hypot(pos.x - x, pos.y - y);
+      if (dist <= bestDist) {
+        bestDist = dist;
+        bestIdx = idx;
+      }
+    });
+    if (bestIdx >= 0) {
+      e.preventDefault();
+      view.clickSeq += 1;
+      setTriggerValue('click', {
+        action: 'delete',
+        imageId: data.imageId,
+        index: bestIdx,
+        seq: view.clickSeq,
+      });
     }
   };
 
@@ -1106,6 +1140,10 @@ export default function(component) {
   };
 
   const onKeyDown = (e) => {
+    const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) {
+      return;
+    }
     if (e.code === 'Space' && !spaceHeld) {
       spaceHeld = true;
       syncToolbar();
@@ -1144,6 +1182,7 @@ export default function(component) {
   };
 
   canvas.addEventListener('mousedown', onMouseDown);
+  canvas.addEventListener('contextmenu', onContextMenu);
   window.addEventListener('mousemove', onMouseMove);
   window.addEventListener('mouseup', onMouseUp);
   canvas.addEventListener('mouseleave', onMouseLeave);
@@ -1171,6 +1210,7 @@ export default function(component) {
 
   return () => {
     canvas.removeEventListener('mousedown', onMouseDown);
+    canvas.removeEventListener('contextmenu', onContextMenu);
     window.removeEventListener('mousemove', onMouseMove);
     window.removeEventListener('mouseup', onMouseUp);
     canvas.removeEventListener('mouseleave', onMouseLeave);
@@ -1242,7 +1282,7 @@ def load_image_to_rgb(raw_bytes: bytes) -> tuple[Image.Image, str]:
             else:
                 img = img.convert("RGB")
 
-        if img.mode in ("RGBA", "LA"):
+        if img.mode in ("RGBA", "LA", "PA"):
             rgba = img.convert("RGBA")
             bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
             img = Image.alpha_composite(bg, rgba).convert("RGB")
@@ -1259,22 +1299,22 @@ def load_image_to_rgb(raw_bytes: bytes) -> tuple[Image.Image, str]:
 def check_is_likely_graph(rgb_img: Image.Image) -> tuple[bool, str]:
     """Heuristically check whether an image looks like a 2D plot/chart.
 
-    Checks for axis-aligned straight edges (across small scan rotations)
-    paired with a dominant background or low color spread, so natural photos,
-    portraits, and blank images are flagged without blocking legitimate scans.
+    Checks for axis-aligned straight edges (across scan rotations) and clean
+    plot backgrounds so natural photographs and blank images are flagged without
+    blocking high-DPI thin-line plots or slightly noisy greyscale scans.
     """
     w, h = rgb_img.size
     if min(w, h) < 40:
         return False, "Image is too small to contain a readable graph."
 
     small = rgb_img.copy()
-    small.thumbnail((320, 320), Image.Resampling.BILINEAR)
+    small.thumbnail((320, 320), Image.Resampling.LANCZOS)
     arr = np.asarray(small, dtype=np.float64)
     gray = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
 
     std = float(np.std(gray))
     dyn_range = float(np.percentile(gray, 99) - np.percentile(gray, 1))
-    if std < 3.0 or dyn_range < 10.0:
+    if std < 2.0 or dyn_range < 8.0:
         return False, "Image appears blank or nearly uniform."
 
     # Dominant background luminance fraction (3 consecutive bins out of 32)
@@ -1295,14 +1335,14 @@ def check_is_likely_graph(rgb_img: Image.Image) -> tuple[bool, str]:
     _, counts = np.unique(bins, return_counts=True)
     color_buckets = int(np.sum(counts >= 0.0025 * total_px))
 
-    # Axis-aligned straight edge score across small rotation angles
+    # Axis-aligned straight edge score across scan rotation angles
     gray_u8 = Image.fromarray(np.clip(gray, 0, 255).astype(np.uint8), mode="L")
     border_fill = int(np.median(gray))
-    thresh = max(18.0, 0.14 * dyn_range)
+    thresh = max(14.0, 0.11 * dyn_range)
     best_h, med_h = 0.0, 0.0
     best_v, med_v = 0.0, 0.0
 
-    for angle in (-8, -4, 0, 4, 8):
+    for angle in (-12, -6, 0, 6, 12):
         if angle == 0:
             rot = gray
         else:
@@ -1330,9 +1370,12 @@ def check_is_likely_graph(rgb_img: Image.Image) -> tuple[bool, str]:
     h_contrast = best_h - med_h
     v_contrast = best_v - med_v
 
-    if (h_contrast >= 0.20 and v_contrast >= 0.20) and (bg_fraction >= 0.28 or flat_fraction >= 0.42):
+    if h_contrast >= 0.14 and v_contrast >= 0.14:
         return True, ""
-    if bg_fraction >= 0.55 and flat_fraction >= 0.40 and color_buckets <= 32 and (h_contrast >= 0.18 or v_contrast >= 0.18):
+    if bg_fraction >= 0.35 or flat_fraction >= 0.45:
+        if color_buckets <= 45 or h_contrast >= 0.10 or v_contrast >= 0.10:
+            return True, ""
+    if color_buckets <= 45 and flat_fraction >= 0.35:
         return True, ""
 
     return False, "No clear graph axes or plot structure detected in this image."
@@ -1416,6 +1459,41 @@ def generate_sample_plot_bytes() -> bytes:
 # ---------------------------------------------------------------------------
 
 
+def parse_numeric_input(raw: str) -> tuple[float | None, str | None]:
+    """Parse decimal, scientific (1e-6), or power (10^-6, 2.5*10^-4) numeric text."""
+    text = (raw or "").strip().replace(",", "").replace("−", "-").replace("×", "*")
+    if not text:
+        return None, "Value cannot be empty."
+
+    # Support 10^-6, 10**-6, 2.5*10^-4, 2.5 * 10**4
+    power_match = re.fullmatch(
+        r"(?:([+-]?\d+(?:\.\d+)?)\s*\*\s*)?10\s*(?:\^|\*\*)\s*([+-]?\d+(?:\.\d+)?)",
+        text,
+    )
+    if power_match:
+        coeff_str, exp_str = power_match.groups()
+        try:
+            coeff = float(coeff_str) if coeff_str is not None else 1.0
+            exp = float(exp_str)
+            val = coeff * (10.0**exp)
+        except (OverflowError, ValueError):
+            return None, f"Value '{raw}' is out of numeric range."
+    else:
+        try:
+            val = float(text)
+        except ValueError:
+            return None, f"'{raw}' is not a valid number (try e.g. 10, 1e-6, or 10^-5)."
+
+    if not math.isfinite(val):
+        return None, f"Value '{raw}' must be finite."
+    return val, None
+
+
+def format_cal_num(val: float) -> str:
+    """Format a calibration float compactly for text input display."""
+    return f"{float(val):g}"
+
+
 def default_calibration() -> dict[str, Any]:
     return {
         "p0": None,
@@ -1425,6 +1503,11 @@ def default_calibration() -> dict[str, Any]:
         "y0": 0.0,
         "x1": 10.0,
         "y1": 100.0,
+        "x0_str": "0",
+        "y0_str": "0",
+        "x1_str": "10",
+        "y1_str": "100",
+        "parse_errors": [],
         "x_scale": "Linear",
         "y_scale": "Linear",
         "x_label": "x",
@@ -1434,6 +1517,10 @@ def default_calibration() -> dict[str, Any]:
 
 def validate_calibration(cal: dict[str, Any]) -> tuple[bool, str | None, dict[str, float]]:
     """Validate 3-point affine calibration and axis scale settings."""
+    parse_errors = cal.get("parse_errors") or []
+    if parse_errors:
+        return False, str(parse_errors[0]), {}
+
     p0, p1, p2 = cal.get("p0"), cal.get("p1"), cal.get("p2")
     if not (p0 and p1 and p2):
         missing = [name for name, pt in [("P0 (Origin)", p0), ("P1 (X-axis)", p1), ("P2 (Y-axis)", p2)] if not pt]
@@ -1665,6 +1752,17 @@ def compute_curve_fit(
     }
 
 
+def build_export_filename(image_name: str | None) -> str:
+    """Create a clean CSV filename derived from the uploaded image name."""
+    if not image_name:
+        return "digitized_plot_data.csv"
+    stem = Path(image_name).stem.strip()
+    safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._-")
+    if not safe_stem:
+        return "digitized_plot_data.csv"
+    return f"{safe_stem}_digitized.csv"
+
+
 def build_export_csv(datasets: list[dict[str, Any]], cal: dict[str, Any]) -> str:
     """Build CSV strictly formatted as:
     Row 1: Dataset 1,,Dataset 2,,Dataset 3,
@@ -1716,9 +1814,11 @@ def _reset_workspace_state() -> None:
     st.session_state.active_cal_target = "p0"
     st.session_state.datasets = [make_dataset(1, "Dataset 1", PALETTE[0])]
     st.session_state.active_dataset_id = 1
+    st.session_state.table_dataset_selector = 1
     st.session_state.next_dataset_num = 2
     st.session_state.last_click_seq = 0
     st.session_state.editor_version += 1
+    st.session_state.cal_widget_version += 1
     st.session_state.table_warning = None
 
 
@@ -1738,6 +1838,7 @@ def init_state() -> None:
         "mode": "calibrate",
         "active_cal_target": "p0",
         "cal": default_calibration(),
+        "cal_widget_version": 0,
         "datasets": [make_dataset(1, "Dataset 1", PALETTE[0])],
         "active_dataset_id": 1,
         "next_dataset_num": 2,
@@ -1809,9 +1910,23 @@ def handle_canvas_click() -> None:
         return
     st.session_state.last_click_seq = seq
 
+    click_image_id = click.get("imageId")
+    if click_image_id and click_image_id != st.session_state.image_hash:
+        return
+
+    st.session_state.table_warning = None
+
+    if click.get("action") == "delete":
+        if st.session_state.mode == "digitize":
+            ds = get_active_dataset()
+            idx = int(click.get("index", -1))
+            if 0 <= idx < len(ds["points"]):
+                ds["points"].pop(idx)
+                st.session_state.editor_version += 1
+        return
+
     px = float(click["px"])
     py = float(click["py"])
-    st.session_state.table_warning = None
 
     if st.session_state.mode == "calibrate":
         cal = st.session_state.cal
@@ -2001,9 +2116,22 @@ def render_action_banner(cal_valid: bool, cal_error: str | None, cal_meta: dict[
         swatch = f'<span class="pd-swatch" style="background:{ds["color"]};"></span>'
         msg = (
             f'<b>Capturing {swatch}{ds["name"]}</b> ({n_pts} point{"s" if n_pts != 1 else ""}) — '
-            "Click points directly on the curve. Scroll to zoom in and use the 4× loupe for sub-pixel accuracy."
+            "Click points on the curve or right-click a marker to remove it. Scroll to zoom and use the 4× loupe."
         )
-        st.markdown(f'<div class="pd-prompt ready">{msg}</div>', unsafe_allow_html=True)
+        col_msg, col_undo = st.columns([4.2, 1.3], vertical_alignment="center")
+        with col_msg:
+            st.markdown(f'<div class="pd-prompt ready">{msg}</div>', unsafe_allow_html=True)
+        with col_undo:
+            if st.button(
+                "Undo Last Point",
+                disabled=n_pts == 0,
+                width="stretch",
+                key="banner_undo_last",
+                help="Remove the most recently placed point in the active dataset",
+            ):
+                ds["points"].pop()
+                st.session_state.editor_version += 1
+                st.rerun()
 
 
 def render_calibration_guide(cal_valid: bool) -> None:
@@ -2072,7 +2200,7 @@ def render_sidebar() -> None:
             "Upload plot image",
             type=SUPPORTED_IMAGE_TYPES,
             key=f"plot_uploader_{st.session_state.uploader_key_version}",
-            help="Supports PNG, JPG/JPEG, GIF, and TIFF/TIF (color or greyscale).",
+            help="Supports PNG, JPG/JPEG, GIF, TIFF/TIF, BMP, and WebP (color or greyscale).",
             label_visibility="collapsed",
         )
         if uploaded is not None:
@@ -2081,7 +2209,7 @@ def render_sidebar() -> None:
             except Exception:
                 clear_image_state(reset_uploader=True)
                 st.session_state.upload_error = (
-                    "Could not read this file as an image. Please upload a valid graph image (PNG, JPG, GIF, or TIFF)."
+                    "Could not read this file as an image. Please upload a valid graph image (PNG, JPG, GIF, TIFF, BMP, or WebP)."
                 )
         elif st.session_state.source_kind == "upload":
             clear_image_state()
@@ -2126,6 +2254,8 @@ def render_sidebar() -> None:
         st.markdown('<div class="pd-section-label">Axis Calibration</div>', unsafe_allow_html=True)
         st.caption("Mark P0 (origin), P1 (along X), and P2 (along Y) to map pixels and correct tilt.")
         mode_labels = ["Calibrate", "Digitize"]
+        expected_radio = "Calibrate" if st.session_state.mode == "calibrate" else "Digitize"
+        st.session_state["sidebar_mode_radio"] = expected_radio
         current_idx = 0 if st.session_state.mode == "calibrate" else 1
 
         def _on_mode_change() -> None:
@@ -2181,6 +2311,7 @@ def render_sidebar() -> None:
             cal["p2"] = None
             st.session_state.mode = "calibrate"
             st.session_state.active_cal_target = "p0"
+            st.session_state.cal_widget_version += 1
             st.rerun()
 
         if cal_valid:
@@ -2188,9 +2319,21 @@ def render_sidebar() -> None:
 
         # Axis Labels & Scales
         lcol1, lcol2 = st.columns(2)
-        cal["x_label"] = lcol1.text_input("X-Axis Label", value=cal["x_label"], max_chars=48)
-        cal["y_label"] = lcol2.text_input("Y-Axis Label", value=cal["y_label"], max_chars=48)
+        cal["x_label"] = lcol1.text_input(
+            "X-Axis Label",
+            value=cal["x_label"],
+            max_chars=48,
+            placeholder="e.g. Time (s)",
+        )
+        cal["y_label"] = lcol2.text_input(
+            "Y-Axis Label",
+            value=cal["y_label"],
+            max_chars=48,
+            placeholder="e.g. Signal (mV)",
+        )
 
+        prev_x_scale = cal["x_scale"]
+        prev_y_scale = cal["y_scale"]
         scol1, scol2 = st.columns(2)
         x_scale = scol1.selectbox(
             "X Scale",
@@ -2205,35 +2348,80 @@ def render_sidebar() -> None:
         cal["x_scale"] = x_scale
         cal["y_scale"] = y_scale
 
-        # If user switches to Log while default 0.0 is still there, auto-nudge only if untouched? Better: show clear inline error.
+        nudged_log = False
+        if prev_x_scale != "Log" and x_scale == "Log":
+            if cal["x0"] <= 0:
+                cal["x0"] = 1.0
+                cal["x0_str"] = format_cal_num(cal["x0"])
+                nudged_log = True
+            if cal["x1"] <= 0 or cal["x1"] == cal["x0"]:
+                cal["x1"] = 10.0 if cal["x0"] != 10.0 else 100.0
+                cal["x1_str"] = format_cal_num(cal["x1"])
+                nudged_log = True
+        if prev_y_scale != "Log" and y_scale == "Log":
+            if cal["y0"] <= 0:
+                cal["y0"] = 1.0
+                cal["y0_str"] = format_cal_num(cal["y0"])
+                nudged_log = True
+            if cal["y1"] <= 0 or cal["y1"] == cal["y0"]:
+                cal["y1"] = 100.0 if cal["y0"] != 100.0 else 1000.0
+                cal["y1_str"] = format_cal_num(cal["y1"])
+                nudged_log = True
+        if nudged_log:
+            cal["parse_errors"] = []
+            st.session_state.cal_widget_version += 1
+            st.rerun()
+
+        cal_v = st.session_state.cal_widget_version
         vcol1, vcol2 = st.columns(2)
-        cal["x0"] = vcol1.number_input(
+        x0_raw = vcol1.text_input(
             "Origin X (x₀)",
-            value=float(cal["x0"]),
-            format="%g",
-            help="X value at P0 (must be > 0 for Log X)",
+            value=cal.get("x0_str", format_cal_num(cal["x0"])),
+            key=f"cal_x0_{cal_v}",
+            help="X value at P0. Supports decimals & scientific notation (e.g. 1e-6 or 10^-5).",
         )
-        cal["y0"] = vcol2.number_input(
+        y0_raw = vcol2.text_input(
             "Origin Y (y₀)",
-            value=float(cal["y0"]),
-            format="%g",
-            help="Y value at P0 (must be > 0 for Log Y)",
+            value=cal.get("y0_str", format_cal_num(cal["y0"])),
+            key=f"cal_y0_{cal_v}",
+            help="Y value at P0. Supports decimals & scientific notation (e.g. 1e-6 or 10^-5).",
         )
         vcol3, vcol4 = st.columns(2)
-        cal["x1"] = vcol3.number_input(
+        x1_raw = vcol3.text_input(
             "X-Ref Value (x₁)",
-            value=float(cal["x1"]),
-            format="%g",
-            help="X value at P1 (must be > 0 for Log X)",
+            value=cal.get("x1_str", format_cal_num(cal["x1"])),
+            key=f"cal_x1_{cal_v}",
+            help="X value at P1. Supports decimals & scientific notation (e.g. 1e-6 or 10^-5).",
         )
-        cal["y1"] = vcol4.number_input(
+        y1_raw = vcol4.text_input(
             "Y-Ref Value (y₁)",
-            value=float(cal["y1"]),
-            format="%g",
-            help="Y value at P2 (must be > 0 for Log Y)",
+            value=cal.get("y1_str", format_cal_num(cal["y1"])),
+            key=f"cal_y1_{cal_v}",
+            help="Y value at P2. Supports decimals & scientific notation (e.g. 1e-6 or 10^-5).",
         )
 
-        if cal_error and (cal["p0"] and cal["p1"] and cal["p2"]):
+        cal["x0_str"] = x0_raw
+        cal["y0_str"] = y0_raw
+        cal["x1_str"] = x1_raw
+        cal["y1_str"] = y1_raw
+
+        parse_errors: list[str] = []
+        for field_key, label_name, raw_val in [
+            ("x0", "Origin X (x₀)", x0_raw),
+            ("y0", "Origin Y (y₀)", y0_raw),
+            ("x1", "X-Ref Value (x₁)", x1_raw),
+            ("y1", "Y-Ref Value (y₁)", y1_raw),
+        ]:
+            parsed_val, err_msg = parse_numeric_input(raw_val)
+            if err_msg:
+                parse_errors.append(f"{label_name}: {err_msg}")
+            elif parsed_val is not None:
+                cal[field_key] = parsed_val
+        cal["parse_errors"] = parse_errors
+
+        cal_valid, cal_error, cal_meta = validate_calibration(cal)
+
+        if cal_error and (parse_errors or (cal["p0"] and cal["p1"] and cal["p2"])):
             st.error(cal_error)
 
         st.divider()
@@ -2250,6 +2438,7 @@ def render_sidebar() -> None:
             new_ds = make_dataset(num, f"Dataset {num}", next_available_color(datasets))
             datasets.append(new_ds)
             st.session_state.active_dataset_id = new_ds["id"]
+            st.session_state.table_dataset_selector = new_ds["id"]
             if cal_valid:
                 st.session_state.mode = "digitize"
             st.session_state.editor_version += 1
@@ -2266,6 +2455,7 @@ def render_sidebar() -> None:
         )
         if selected_id != st.session_state.active_dataset_id:
             st.session_state.active_dataset_id = selected_id
+            st.session_state.table_dataset_selector = selected_id
             active_ds = ds_map[selected_id]
             st.rerun()
 
@@ -2286,6 +2476,7 @@ def render_sidebar() -> None:
         cleaned_name = new_name.strip() or f"Dataset {active_ds['id']}"
         if cleaned_name != active_ds["name"]:
             active_ds["name"] = cleaned_name
+            st.rerun()
 
         b1, b2, b3 = st.columns(3)
         if b1.button("Undo last", disabled=len(active_ds["points"]) == 0, width="stretch", help="Remove last clicked point"):
@@ -2304,6 +2495,7 @@ def render_sidebar() -> None:
                 fresh = make_dataset(num, "Dataset 1", PALETTE[0])
                 datasets.append(fresh)
             st.session_state.active_dataset_id = datasets[0]["id"]
+            st.session_state.table_dataset_selector = datasets[0]["id"]
             st.session_state.editor_version += 1
             st.rerun()
 
@@ -2322,10 +2514,11 @@ def render_sidebar() -> None:
         st.markdown('<div class="pd-section-label">Export</div>', unsafe_allow_html=True)
         csv_text = build_export_csv(datasets, cal) if cal_valid else ""
         total_pts = sum(len(d["points"]) for d in datasets)
+        export_filename = build_export_filename(st.session_state.image_name)
         st.download_button(
             "Download CSV",
             data=csv_text,
-            file_name="digitized_plot_data.csv",
+            file_name=export_filename,
             mime="text/csv",
             type="primary",
             disabled=not (cal_valid and total_pts > 0),
@@ -2362,8 +2555,11 @@ def render_data_and_preview_panels(cal: dict[str, Any]) -> None:
         with tab_edit:
             ds_ids = [d["id"] for d in datasets]
             ds_map = {d["id"]: d for d in datasets}
+            if st.session_state.get("table_dataset_selector") not in ds_map:
+                st.session_state["table_dataset_selector"] = active_ds["id"]
             default_idx = ds_ids.index(active_ds["id"])
-            edit_ds_id = st.selectbox(
+            sc1, sc2 = st.columns([2.2, 1.0], vertical_alignment="bottom")
+            edit_ds_id = sc1.selectbox(
                 "Dataset to edit",
                 options=ds_ids,
                 index=default_idx,
@@ -2371,6 +2567,16 @@ def render_data_and_preview_panels(cal: dict[str, Any]) -> None:
                 key="table_dataset_selector",
             )
             edit_ds = ds_map[edit_ds_id]
+            if sc2.button(
+                "Sort by X",
+                disabled=len(edit_ds["points"]) < 2,
+                width="stretch",
+                help="Sort points in ascending X order",
+            ):
+                edit_ds["points"].sort(key=lambda pt: pixel_to_data(pt["px"], pt["py"], cal)[0])
+                st.session_state.editor_version += 1
+                st.rerun()
+
             xy_pts = get_dataset_xy(edit_ds, cal)
 
             df = pd.DataFrame(
@@ -2433,7 +2639,7 @@ def render_data_and_preview_panels(cal: dict[str, Any]) -> None:
                 st.download_button(
                     "Download CSV",
                     data=csv_text,
-                    file_name="digitized_plot_data.csv",
+                    file_name=build_export_filename(st.session_state.image_name),
                     mime="text/csv",
                     type="primary",
                     width="stretch",
@@ -2611,14 +2817,14 @@ def main() -> None:
                 <div class="pd-empty-eyebrow">Chart-to-Data Studio</div>
                 <h3>Pull clean data from any chart image</h3>
                 <div class="pd-empty-sub">
-                    Drop a chart image into the sidebar (PNG, JPG, GIF, or TIFF),
+                    Drop a chart image into the sidebar (PNG, JPG, GIF, TIFF, BMP, or WebP),
                     or explore the workflow right away with our built-in tilted sample plot.
                 </div>
                 <div class="pd-empty-steps">
                     <div class="pd-empty-step">
                         <span class="pd-empty-num">01</span>
                         <strong>Upload your chart</strong>
-                        Supports color &amp; greyscale scans in PNG, JPG, GIF, or TIFF.
+                        Supports color &amp; greyscale scans in PNG, JPG, GIF, TIFF, BMP, or WebP.
                     </div>
                     <div class="pd-empty-step">
                         <span class="pd-empty-num">02</span>
@@ -2647,7 +2853,7 @@ def main() -> None:
     elif not st.session_state.is_likely_graph and not st.session_state.graph_override:
         st.warning(
             "**This image doesn't look like a chart.** Please upload a plot or graph image "
-            "(PNG, JPG, GIF, or TIFF)."
+            "(PNG, JPG, GIF, TIFF, BMP, or WebP)."
         )
         if st.session_state.graph_check_reason:
             st.caption(st.session_state.graph_check_reason)
