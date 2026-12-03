@@ -2570,7 +2570,7 @@ def render_data_and_preview_panels(cal: dict[str, Any]) -> None:
 
 def render_footer() -> None:
     st.markdown(
-        '<footer class="pd-footer">NE111 project, Sarah Chodha, Dec 4th, 2026</footer>',
+        '<footer class="pd-footer">NE111 project, Sarah Chodha, 21248833, Dec 4th, 2026</footer>',
         unsafe_allow_html=True,
     )
 
